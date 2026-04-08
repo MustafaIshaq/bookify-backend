@@ -1,15 +1,21 @@
-// Import required packages
-const { Client } = require('pg'); // PostgreSQL connection
-const express = require('express'); // Backend framework
-const cors = require('cors'); // Allows frontend to connect
+// ================================
+// IMPORTS
+// ================================
+const { Client } = require('pg');
+const express = require('express');
+const cors = require('cors');
 
 const app = express();
 
-// Middleware
-app.use(express.json()); // Allows us to receive JSON data
-app.use(cors()); // Allows frontend requests
+// ================================
+// MIDDLEWARE
+// ================================
+app.use(express.json());
+app.use(cors());
 
-// Database connection setup
+// ================================
+// DATABASE CONNECTION
+// ================================
 const con = new Client({
     user: 'postgres',
     host: 'localhost',
@@ -18,7 +24,6 @@ const con = new Client({
     database: 'bookify'
 });
 
-// Connect to database
 con.connect()
     .then(() => console.log('Connected to database'))
     .catch(err => console.log(err));
@@ -37,7 +42,8 @@ app.post('/services', (req, res) => {
     `;
 
     con.query(query, [title, description, price, duration], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error creating service' });
+
         res.json({ message: 'Service created' });
     });
 });
@@ -45,7 +51,8 @@ app.post('/services', (req, res) => {
 // GET ALL SERVICES
 app.get('/services', (req, res) => {
     con.query(`SELECT * FROM services`, (err, result) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error fetching services' });
+
         res.json(result.rows);
     });
 });
@@ -55,7 +62,8 @@ app.get('/services/:id', (req, res) => {
     const id = req.params.id;
 
     con.query(`SELECT * FROM services WHERE id = $1`, [id], (err, result) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error fetching service' });
+
         res.json(result.rows[0]);
     });
 });
@@ -72,7 +80,8 @@ app.put('/services/:id', (req, res) => {
     `;
 
     con.query(query, [title, description, price, duration, id], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error updating service' });
+
         res.json({ message: 'Service updated' });
     });
 });
@@ -82,35 +91,63 @@ app.delete('/services/:id', (req, res) => {
     const id = req.params.id;
 
     con.query(`DELETE FROM services WHERE id = $1`, [id], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error deleting service' });
+
         res.json({ message: 'Service deleted' });
     });
 });
 
 /* =========================================================
-   USERS APIs
+   AUTH APIs (NEW)
 ========================================================= */
 
-// REGISTER USER
-app.post('/users', (req, res) => {
+// SIGNUP
+app.post('/signup', (req, res) => {
     const { name, email, password } = req.body;
 
     const query = `
         INSERT INTO users (name, email, password)
         VALUES ($1, $2, $3)
+        RETURNING id, name, email
     `;
 
-    con.query(query, [name, email, password], (err) => {
-        if (err) return res.send(err);
-        res.json({ message: 'User created' });
+    con.query(query, [name, email, password], (err, result) => {
+        if (err) {
+            console.log(err);
+            return res.status(500).json({ message: 'Error creating user' });
+        }
+
+        res.json({
+            message: 'Signup successful',
+            user: result.rows[0]
+        });
     });
 });
 
-// GET ALL USERS (optional)
-app.get('/users', (req, res) => {
-    con.query(`SELECT * FROM users`, (err, result) => {
-        if (err) return res.send(err);
-        res.json(result.rows);
+// LOGIN
+app.post('/login', (req, res) => {
+    const { email, password } = req.body;
+
+    const query = `
+        SELECT id, name, email 
+        FROM users 
+        WHERE email = $1 AND password = $2
+    `;
+
+    con.query(query, [email, password], (err, result) => {
+        if (err) {
+            console.log(err);
+            return res.status(500).json({ message: 'Error logging in' });
+        }
+
+        if (result.rows.length === 0) {
+            return res.status(401).json({ message: 'Invalid credentials' });
+        }
+
+        res.json({
+            message: 'Login successful',
+            user: result.rows[0]
+        });
     });
 });
 
@@ -128,7 +165,8 @@ app.post('/bookings', (req, res) => {
     `;
 
     con.query(query, [user_id, service_id, booking_date, booking_time, status], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error creating booking' });
+
         res.json({ message: 'Booking created' });
     });
 });
@@ -136,7 +174,8 @@ app.post('/bookings', (req, res) => {
 // GET ALL BOOKINGS
 app.get('/bookings', (req, res) => {
     con.query(`SELECT * FROM bookings`, (err, result) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error fetching bookings' });
+
         res.json(result.rows);
     });
 });
@@ -146,7 +185,8 @@ app.get('/bookings/user/:user_id', (req, res) => {
     const user_id = req.params.user_id;
 
     con.query(`SELECT * FROM bookings WHERE user_id = $1`, [user_id], (err, result) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error fetching user bookings' });
+
         res.json(result.rows);
     });
 });
@@ -157,7 +197,8 @@ app.put('/bookings/:id', (req, res) => {
     const { status } = req.body;
 
     con.query(`UPDATE bookings SET status = $1 WHERE id = $2`, [status, id], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error updating booking' });
+
         res.json({ message: 'Booking updated' });
     });
 });
@@ -167,7 +208,8 @@ app.delete('/bookings/:id', (req, res) => {
     const id = req.params.id;
 
     con.query(`DELETE FROM bookings WHERE id = $1`, [id], (err) => {
-        if (err) return res.send(err);
+        if (err) return res.status(500).json({ message: 'Error deleting booking' });
+
         res.json({ message: 'Booking deleted' });
     });
 });
